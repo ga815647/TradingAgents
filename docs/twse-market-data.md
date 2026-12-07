@@ -17,3 +17,16 @@ node dist/cli/main.js
 ```
 
 在 CLI 問「用 quote 和 price_history 查 0050.TW，列資料來源與交易日期」。最後一步會照 CLI 設定呼叫模型；前面的測試不會。PowerShell 可用 `$env:TWSE_LIVE='1'` 再跑測試，加做一次真實 TWSE 查詢（固定核對 2026-12-04 與 12-07）。
+
+## 選用原生量化與風險代理（限行情）
+
+在沒有 Tauric 完整資料時，官方預設可能不會啟用任何專家。台股模式只開原有的 quant / risk 兩個角色，沿用官方 run_agent 與引用流程。僅能用已公布的 TWSE 收盤與日線；不宣稱有台股財報、新聞、還原報酬或完整委員會。在資料齊全時保留原角色配置，不改掉原本的研究工具。
+
+PowerShell：
+
+```powershell
+$env:TRADINGAGENTS_TWSE_PRICE_SPECIALISTS='1'
+node dist/cli/main.js
+```
+
+`node --test tests/twse-engine-wiring.test.mjs` 用固定本機回應驗證原生研究主代理 → TWSE 報價 → 兩位專家 → 主代理，**不**評估模型研判能力、不花 API 額度。若設 `$env:TWSE_LIVE='1'`，同一測試讀取證交所公開 0050 行情，模型回應仍在本機。

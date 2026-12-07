@@ -45,6 +45,8 @@ type EngineSettings = {
   limits?: Limits;
   tauricKey?: string;
   version: string;
+  /** Opt in to limited built-in Taiwan price specialists when full data is unavailable. */
+  twsePriceSpecialists?: boolean;
   /** The clock turns are dated by (tests fix it). */
   today?: Date;
   fetch?: typeof globalThis.fetch;
@@ -172,12 +174,10 @@ export function createEngine(settings: EngineSettings): Engine {
             ),
           ),
         };
-  const { capabilities: data, available: served } = route(
-    settings.providers ?? dataProviders(settings, clock),
-    {
-      ...(keyFix ? { keyFix } : {}),
-    },
-  );
+  const configured = settings.providers ?? dataProviders(settings, clock);
+  const { capabilities: data, available: served } = route(configured, {
+    ...(keyFix ? { keyFix } : {}),
+  });
   const offered = dataTools(data, clock);
   // Every tool is offered; one whose data no source here serves says so when called, and the
   // session shows the sign-up nudge then (once).
@@ -220,9 +220,33 @@ export function createEngine(settings: EngineSettings): Engine {
   const catalog = settings.catalog ?? builtinCatalog();
   const agents = catalog.agents.flatMap((spec) => {
     const matched = matchTools(spec.tools, available);
-    return matched.missing.length
-      ? []
-      : [{ ...spec, tools: matched.tools, prompt: withSkills(spec, catalog.skills) }];
+    if (!matched.missing.length)
+      return [{ ...spec, tools: matched.tools, prompt: withSkills(spec, catalog.skills) }];
+    // With only TWSE prices, these two existing roles can still analyze observed price behavior.
+    // Never label the limited roles a full committee or offer missing evidence as a capability.
+    if (
+      !settings.twsePriceSpecialists ||
+      !configured.twse ||
+      spec.source !== BUILT_IN ||
+      !["quant", "risk"].includes(spec.name) ||
+      !available.includes("quote") ||
+      !available.includes("price_history")
+    )
+      return [];
+    const scope =
+      "TWSE limited-data mode for explicitly identified listed Taiwan instruments only. " +
+      "Use TWSE dated closes and daily bars to describe observed prices, ranges and traded volume. " +
+      "No adjusted returns, drawdowns, beta, valuation, news or fundamentals unless separately supplied and verified. " +
+      "The raw daily series is not a return series. Mark unsupported conclusions as unavailable, " +
+      "cite each result by evidence id, and do not interpret research as the user's gate state.";
+    return [
+      {
+        ...spec,
+        tools: ["quote", "price_history"],
+        description: `TWSE listed prices only (partial role). ${spec.name === "quant" ? "Observed range, price and volume." : "What the dated prices can and cannot support about risk."}`,
+        prompt: `${withSkills(spec, catalog.skills)}\n\nScope override for this limited version of your role: ${scope}`,
+      },
+    ];
   });
   const skills = offeredSkills(agents, catalog.skills);
   return new Engine({

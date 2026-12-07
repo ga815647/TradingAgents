@@ -256,6 +256,7 @@ async function main(argv: string[]): Promise<number> {
       createEngine({
         model,
         limits: chosen.limits,
+        ...(process.env.TRADINGAGENTS_TWSE_PRICE_SPECIALISTS === "1" ? { twsePriceSpecialists: true } : {}),
         ...(chosen.tauricKey ? { tauricKey: chosen.tauricKey } : {}),
         version: VERSION,
         contextWindow: context.window,
