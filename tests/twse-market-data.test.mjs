@@ -188,3 +188,16 @@ test("live TWSE: factory -> router -> official quote and historical tools (no mo
   assert.equal(bars.closes.at(-1), 96.4);
   assert.equal(bars.volumes.at(-1), 100_787_564);
 });
+
+test("a missing session is reported without guessing a halt or marking a holiday stale", async () => {
+  const missing = async () => Response.json(table("20261201", "0050", [rows[0], rows[2]]));
+  const regularDay = await mocks(missing).quotes.quote("0050");
+  assert.equal(regularDay.data.session_date, "2026-12-04");
+  assert.equal(regularDay.data.stale, undefined);
+  assert.match(regularDay.data.field_states.price.reason, /2026-12-07.*2026-12-04/);
+  const sunday = await mocks(missing, () => new Date("2026-12-06T07:00:00Z")).quotes.quote("0050");
+  assert.equal(sunday.data.stale, undefined);
+  assert.match(sunday.data.field_states.price.reason, /no newer close in the report/);
+  const latest = await mocks().quotes.quote("0050");
+  assert.equal(latest.data.field_states.price, undefined);
+});

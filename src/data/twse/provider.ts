@@ -223,7 +223,16 @@ export function twseProvider(options: { fetch?: typeof globalThis.fetch; now?: (
             low: row.low ?? null,
             volume: row.volume ?? null,
           },
-          field_states: { price_time: { reason: "dated end-of-day publication; not a live quote" } },
+          field_states: {
+            price_time: { reason: "dated end-of-day publication; not a live quote" },
+            ...(row.date < through
+              ? {
+                  price: {
+                    reason: `TWSE's latest published close through ${through} is dated ${row.date}; no newer close in the report`,
+                  },
+                }
+              : {}),
+          },
         };
       }
     }
