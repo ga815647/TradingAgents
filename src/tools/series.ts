@@ -7,6 +7,7 @@
 import { z } from "zod";
 import type { PriceSeries } from "../compute/risk.js";
 import { parseInstrument } from "../data/instrument-key.js";
+import { TWSE_UNADJUSTED } from "../data/twse/provider.js";
 import { BARS, RATES_OUT } from "./price-history.js";
 import { NAME_CHARS, referenceTo } from "./references.js";
 import { ToolRefusalError, wholeResult } from "./tool.js";
@@ -54,7 +55,12 @@ export function prepare(input: unknown, { levels = false }: { levels?: boolean }
   const named = typeof label === "string" ? { label } : {};
   const bars = BARS.safeParse(input);
   if (bars.success) {
-    const { symbol, quoted_as } = bars.data;
+    const { symbol, quoted_as, price_basis } = bars.data;
+    if (price_basis === TWSE_UNADJUSTED && !levels) {
+      throw new ToolRefusalError(
+        `${symbol}: TWSE bars are not adjusted for splits or dividends. Use adjusted bars for returns, risk, beta or optimization; do not substitute the raw closes.`,
+      );
+    }
     if (quoted_as === "rate" && !levels) {
       throw new ToolRefusalError(
         `${symbol} is quoted as a rate: its changes are differences in percentage points, not returns. Use calc on its values instead.`,

@@ -78,7 +78,7 @@ export function priceHistoryTool(history: PriceHistory, clock: Clock) {
     name: "price_history",
     description:
       "Daily open, high, low, close and volume of one instrument (a US-listed security, a futures contract, a crypto " +
-      "pair or a price series), oldest first; security prices are adjusted for splits and dividends. For a currency " +
+      "pair or a price series), oldest first. TWSE listings (0050, 0050.TW, XTAI:0050) have unadjusted daily bars; check price_basis before calculating returns. For a currency " +
       `pair, its daily reference rates instead. Reference the whole result (${referenceTo("e7")}) in returns_risk and beta for ` +
       `returns, volatility, drawdown, VaR and beta, or a column (${referenceTo("e7", "closes")}) in calc. Pages back with \`end\`.`,
     kind: "data",
