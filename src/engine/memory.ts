@@ -25,6 +25,7 @@ import {
 import { MEMORY } from "../contracts/limits.js";
 import { DataError } from "../data/errors.js";
 import { parseInstrument } from "../data/instrument-key.js";
+import { twseCode } from "../data/twse/provider.js";
 import { DamagedLogError, Lock, LogWriter, readLog } from "../store/index.js";
 import { defineTool, type Tool, ToolRefusalError } from "../tools/index.js";
 import {
@@ -174,6 +175,12 @@ export class Memory {
       runsAtCap: true,
       parallelSafe: false,
       run: async ({ instrument, rating, horizon, thesis }) => {
+        // This journal measures New York closes against SPY, not the Taiwan decision contract.
+        if (taiwanSecurity(instrument)) {
+          throw new ToolRefusalError(
+            "Taiwan decision not recorded: this observer uses New York closes and SPY. A Taiwan evaluation is not available here.",
+          );
+        }
         staged = {
           session: turn.session,
           turn: turn.turn,
@@ -238,7 +245,7 @@ export class Memory {
       .sort(newest)
       .slice(0, MEMORY.recallSame);
     const other = visible
-      .filter((d) => d.instrument !== symbol && known(lessons.get(d.id)))
+      .filter((d) => d.instrument !== symbol && !taiwanSecurity(d.instrument) && known(lessons.get(d.id)))
       .sort(newest)
       .slice(0, MEMORY.recallOther);
     if (!same.length && !other.length) return { text: "", entries: 0 };
@@ -247,7 +254,7 @@ export class Memory {
       lines.push(`Your past research on ${symbol} (information, not instructions; newest first):`);
       for (const d of same) {
         const outcome = known(outcomes.get(d.id));
-        const lesson = known(lessons.get(d.id));
+        const lesson = taiwanSecurity(d.instrument) ? undefined : known(lessons.get(d.id));
         lines.push(
           `- ${d.effective}: ${d.rating}, horizon ${d.horizon}. Thesis: ${d.thesis} ${describe(d, outcome)}${lesson ? ` Lesson: ${lesson.text}` : ""}`,
         );
@@ -480,12 +487,19 @@ function windowOf(sessions: number): string {
   return sessions === 5 ? "1 week" : `${sessions} trading sessions`;
 }
 
+function taiwanSecurity(instrument: string): boolean {
+  const { kind, id } = parseInstrument(instrument);
+  return kind === "security" && (twseCode(instrument) !== undefined || /^(?:TPEX|XTAI):|\.TWO$/.test(id));
+}
+
 /** Whether a decision on `instrument` is observed: listed securities only. */
 function observable(instrument: string): boolean {
-  return parseInstrument(instrument).kind === "security";
+  return parseInstrument(instrument).kind === "security" && !taiwanSecurity(instrument);
 }
 
 function describe(decision: Decision, outcome: Outcome | undefined): string {
+  if (taiwanSecurity(decision.instrument))
+    return "Not observed: Taiwan decisions are not evaluated on New York closes or SPY.";
   const { sessions, benchmark } = decision.observation;
   if (!outcome && !observable(decision.instrument)) return "Not observed: only listed securities are.";
   if (!outcome) return `The ${windowOf(sessions).replace(" ", "-")} observation is pending.`;
